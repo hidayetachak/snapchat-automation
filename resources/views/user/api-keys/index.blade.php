@@ -24,16 +24,46 @@
     @if($subscription)
         <div class="card">
             <h2 class="font-semibold text-gray-900 mb-4">Generate API Key</h2>
-            <form method="POST" action="{{ route('user.api-keys.generate') }}" class="flex gap-3">
+            <form method="POST" action="{{ route('user.api-keys.generate') }}">
                 @csrf
-                <input type="text" name="name" placeholder="Key name (e.g. My Bot)" class="form-input flex-1">
-                <button type="submit"
-                        onclick="return confirm('This will deactivate any existing key. Continue?')"
-                        class="btn-primary whitespace-nowrap">
-                    Generate New Key
-                </button>
+                <div class="flex flex-col gap-3">
+                    <div class="flex gap-3">
+                        <input
+                            type="text"
+                            name="name"
+                            placeholder="Key name (e.g. My Bot)"
+                            value="{{ old('name') }}"
+                            class="form-input flex-1"
+                        >
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <label class="text-sm text-gray-600 whitespace-nowrap">
+                            Wait between lenses:
+                        </label>
+                        <input
+                            type="number"
+                            name="wait_minutes"
+                            min="1"
+                            max="1440"
+                            value="{{ old('wait_minutes', $apiKeys->where('is_active', true)->first()?->wait_minutes ?? 3) }}"
+                            class="form-input w-24"
+                        >
+                        <span class="text-sm text-gray-500">minutes (1 – 1440)</span>
+                    </div>
+                    <div>
+                        <button
+                            type="submit"
+                            onclick="return confirm('This will deactivate any existing key. Continue?')"
+                            class="btn-primary"
+                        >
+                            Generate New Key
+                        </button>
+                        <p class="text-xs text-gray-400 mt-2">
+                            ⚠️ Generating a new key will deactivate your previous key.
+                        </p>
+                    </div>
+                </div>
             </form>
-            <p class="text-xs text-gray-400 mt-2">⚠️ Generating a new key will deactivate your previous key.</p>
         </div>
     @endif
 
@@ -67,7 +97,10 @@
                         </div>
                         <p class="text-xs text-gray-400 mt-1.5">
                             Created {{ $key->created_at->format('M d, Y') }}
-                            · Last used: {{ $key->last_used_at?->diffForHumans() ?? 'Never' }}
+                            &middot; Last used: {{ $key->last_used_at?->diffForHumans() ?? 'Never' }}
+                            @if($key->is_active)
+                                &middot; Wait: <strong>{{ $key->wait_minutes }} min</strong> between lenses
+                            @endif
                         </p>
                     </div>
                     @if($key->is_active)
@@ -87,27 +120,7 @@
         @endforelse
     </div>
 
-    {{-- Setup instructions --}}
-    <div class="card">
-        <h2 class="font-semibold text-gray-900 mb-4">Setup Instructions</h2>
-        <div class="space-y-4 text-sm">
-            <div>
-                <p class="font-medium text-gray-700 mb-2">1. Install the bot</p>
-                <pre class="bg-gray-900 text-green-400 rounded-xl p-4 text-xs overflow-x-auto"><code>npm init -y
-npm install playwright
-npx playwright install</code></pre>
-            </div>
-            <div>
-                <p class="font-medium text-gray-700 mb-2">2. Create a <code class="bg-gray-100 px-1.5 py-0.5 rounded text-xs">.env</code> file in your bot folder</p>
-                <pre class="bg-gray-900 text-green-400 rounded-xl p-4 text-xs overflow-x-auto"><code>SNAPBOT_API_KEY=sb_your_key_here
-SNAPBOT_API_URL={{ config('app.url') }}</code></pre>
-            </div>
-            <div>
-                <p class="font-medium text-gray-700 mb-2">3. Run the bot</p>
-                <pre class="bg-gray-900 text-green-400 rounded-xl p-4 text-xs overflow-x-auto"><code>node bot.js</code></pre>
-            </div>
-        </div>
-    </div>
+  
 
 </div>
 

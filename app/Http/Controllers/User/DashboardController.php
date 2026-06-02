@@ -37,6 +37,11 @@ class DashboardController extends Controller
 
     public function generateApiKey(Request $request)
     {
+        $request->validate([
+            'name'         => 'nullable|string|max:100',
+            'wait_minutes' => 'nullable|integer|min:1|max:1440',
+        ]);
+
         $user = Auth::user();
 
         if (!$user->hasActiveSubscription()) {
@@ -48,10 +53,11 @@ class DashboardController extends Controller
 
         // Create fresh key
         $key = ApiKey::create([
-            'user_id'   => $user->id,
-            'key'       => ApiKey::generate(),
-            'name'      => 'Default Key',
-            'is_active' => true,
+            'user_id'      => $user->id,
+            'key'          => ApiKey::generate(),
+            'name'         => $request->input('name') ?: 'My Bot',
+            'wait_minutes' => (int) $request->input('wait_minutes', 3),
+            'is_active'    => true,
         ]);
 
         return back()->with('success', 'New API key generated: ' . $key->key);
@@ -91,7 +97,7 @@ class DashboardController extends Controller
             $existing->update(['status' => 'cancelled']);
         }
 
-        // Create new subscription (in real app, handle payment here first)
+      
         Subscription::create([
             'user_id'           => $user->id,
             'package_id'        => $package->id,
@@ -106,8 +112,6 @@ class DashboardController extends Controller
         return redirect()->route('user.api-keys')
             ->with('success', "Subscribed to {$package->name}! Generate your API key below.");
     }
-
-    // ── Upload History ────────────────────────────────────────────────────
 
     public function uploadHistory()
     {

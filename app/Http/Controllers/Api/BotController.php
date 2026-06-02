@@ -84,14 +84,15 @@ class BotController extends Controller
                 'email' => $user->email,
             ],
             'subscription' => [
-                'id'              => $subscription->id,
-                'package_name'    => $package->name,
-                'status'          => $subscription->status,
-                'expires_at'      => $subscription->expires_at->toIso8601String(),
-                'lens_limit'      => $subscription->lens_limit,
-                'lenses_used'     => $subscription->lenses_used,
-                'lenses_remaining'=> $subscription->lensesRemaining(),
-                'days_remaining'  => now()->diffInDays($subscription->expires_at, false),
+            'id'               => $subscription->id,
+            'package_name'     => $package->name,
+            'status'           => $subscription->status,
+            'expires_at'       => $subscription->expires_at->toIso8601String(),
+            'lens_limit'       => $subscription->lens_limit,
+            'lenses_used'      => $subscription->lenses_used,
+            'lenses_remaining' => $subscription->lensesRemaining(),
+            'days_remaining'   => now()->diffInDays($subscription->expires_at, false),
+            'wait_minutes'     => $apiKey->wait_minutes,  
             ],
         ]);
     }
@@ -176,6 +177,7 @@ class BotController extends Controller
             'lens_limit'      => $subscription->lens_limit,
             'lenses_used'     => $subscription->lenses_used,
             'expires_at'      => $subscription->expires_at->toIso8601String(),
+            'wait_minutes'    => $apiKey->wait_minutes,   
             'code'            => $canUpload ? 'OK' : 'LIMIT_REACHED',
             'message'         => $canUpload
                 ? "You have {$remaining} lenses remaining this month."

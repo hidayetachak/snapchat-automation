@@ -8,13 +8,14 @@ use Illuminate\Support\Str;
 class ApiKey extends Model
 {
     protected $fillable = [
-        'user_id', 'key', 'name', 'is_active', 'last_used_at',
-    ];
+    'user_id', 'key', 'name', 'wait_minutes', 'is_active', 'last_used_at',
+];
 
-    protected $casts = [
-        'is_active'    => 'boolean',
-        'last_used_at' => 'datetime',
-    ];
+protected $casts = [
+    'is_active'    => 'boolean',
+    'wait_minutes' => 'integer',
+    'last_used_at' => 'datetime',
+];
 
     public function user()
     {
