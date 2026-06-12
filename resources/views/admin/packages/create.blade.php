@@ -28,19 +28,19 @@
                            class="form-input" placeholder="e.g. Starter, Pro, Business" required>
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1.5">Price (USD/month) *</label>
+                    <label class="block text-sm font-medium text-gray-700 mb-1.5">Price (USD for package duration) *</label>
                     <input type="number" name="price" step="0.01" min="0"
                            value="{{ old('price', $package->price ?? '') }}"
                            class="form-input" placeholder="29.99" required>
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1.5">Lens Limit (per month) *</label>
+                    <label class="block text-sm font-medium text-gray-700 mb-1.5">Lens Limit (for package duration) *</label>
                     <input type="number" name="lens_limit" min="1"
                            value="{{ old('lens_limit', $package->lens_limit ?? '') }}"
                            class="form-input" placeholder="300" required>
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1.5">Duration (days) *</label>
+                    <label class="block text-sm font-medium text-gray-700 mb-1.5">Package Duration (days) *</label>
                     <input type="number" name="duration_days" min="1"
                            value="{{ old('duration_days', $package->duration_days ?? 30) }}"
                            class="form-input" required>
@@ -48,7 +48,7 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1.5">Accent Color</label>
                     <input type="color" name="color"
-                           value="{{ old('color', $package->color ?? '#6366f1') }}"
+                           value="{{ old('color', $package->color ?? '#00d4ff') }}"
                            class="h-10 w-full rounded-xl border border-gray-200 cursor-pointer">
                 </div>
                 <div class="col-span-2">

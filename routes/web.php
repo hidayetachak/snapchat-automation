@@ -19,7 +19,11 @@ Route::middleware('guest')->group(function () {
     Route::post('/register',[AuthController::class, 'register']);
 });
 
-Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
+Route::middleware('auth')->group(function () {
+    Route::get('/account/password', [AuthController::class, 'showChangePassword'])->name('account.password');
+    Route::put('/account/password', [AuthController::class, 'updatePassword'])->name('account.password.update');
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+});
 
 // ── User Panel ────────────────────────────────────────────────────────────────
 
@@ -43,6 +47,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/users/{user}',             [AdminController::class, 'showUser'])->name('users.show');
     Route::post('/users/{user}/toggle',     [AdminController::class, 'toggleUser'])->name('users.toggle');
     Route::post('/users/{user}/grant-sub',  [AdminController::class, 'grantSubscription'])->name('users.grant-sub');
+    Route::post('/subscriptions/{subscription}/activate', [AdminController::class, 'activateSubscription'])->name('subscriptions.activate');
 
     // Packages
     Route::get('/packages',              [AdminController::class, 'packages'])->name('packages');
@@ -55,4 +60,3 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     // Subscriptions
     Route::get('/subscriptions', [AdminController::class, 'subscriptions'])->name('subscriptions');
 });
-

@@ -15,12 +15,17 @@ class DashboardController extends Controller
     {
         $user = Auth::user();
         $subscription = $user->activeSubscription()?->load('package');
+        $pendingSubscription = $user->subscriptions()
+            ->with('package')
+            ->where('status', 'pending')
+            ->latest()
+            ->first();
         $apiKey = $user->activeApiKey();
         $recentUploads = $user->lensUploads()->latest()->take(10)->get();
         $totalUploads = $user->lensUploads()->count();
 
         return view('user.dashboard.index', compact(
-            'user', 'subscription', 'apiKey', 'recentUploads', 'totalUploads'
+            'user', 'subscription', 'pendingSubscription', 'apiKey', 'recentUploads', 'totalUploads'
         ));
     }
 
@@ -78,9 +83,15 @@ class DashboardController extends Controller
     public function packages()
     {
         $packages = Package::where('is_active', true)->get();
-        $subscription = Auth::user()->activeSubscription()?->load('package');
+        $user = Auth::user();
+        $subscription = $user->activeSubscription()?->load('package');
+        $pendingSubscription = $user->subscriptions()
+            ->with('package')
+            ->where('status', 'pending')
+            ->latest()
+            ->first();
 
-        return view('user.packages.index', compact('packages', 'subscription'));
+        return view('user.packages.index', compact('packages', 'subscription', 'pendingSubscription'));
     }
 
     public function subscribe(Request $request, Package $package)
@@ -91,26 +102,35 @@ class DashboardController extends Controller
             return back()->with('error', 'This package is no longer available.');
         }
 
-        // Cancel existing subscription
-        $existing = $user->activeSubscription();
-        if ($existing) {
-            $existing->update(['status' => 'cancelled']);
+        $existingRequest = $user->subscriptions()
+            ->where('status', 'pending')
+            ->latest()
+            ->first();
+
+        if ($existingRequest) {
+            $existingRequest->update([
+                'package_id'        => $package->id,
+                'starts_at'         => now(),
+                'expires_at'        => now(),
+                'lens_limit'        => $package->lens_limit,
+                'lenses_used'       => 0,
+                'payment_reference' => 'REQUEST-' . strtoupper(uniqid()),
+            ]);
+        } else {
+            Subscription::create([
+                'user_id'           => $user->id,
+                'package_id'        => $package->id,
+                'status'            => 'pending',
+                'starts_at'         => now(),
+                'expires_at'        => now(),
+                'lens_limit'        => $package->lens_limit,
+                'lenses_used'       => 0,
+                'payment_reference' => 'REQUEST-' . strtoupper(uniqid()),
+            ]);
         }
 
-      
-        Subscription::create([
-            'user_id'           => $user->id,
-            'package_id'        => $package->id,
-            'status'            => 'active',
-            'starts_at'         => now(),
-            'expires_at'        => now()->addDays($package->duration_days),
-            'lens_limit'        => $package->lens_limit,
-            'lenses_used'       => 0,
-            'payment_reference' => 'MANUAL-' . strtoupper(uniqid()),
-        ]);
-
-        return redirect()->route('user.api-keys')
-            ->with('success', "Subscribed to {$package->name}! Generate your API key below.");
+        return redirect()->route('user.packages')
+            ->with('success', "Your {$package->name} request was sent. Contact admin to activate this package.");
     }
 
     public function uploadHistory()

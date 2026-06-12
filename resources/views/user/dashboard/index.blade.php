@@ -4,11 +4,58 @@
 
 @section('content')
 <div class="space-y-6">
+    <section class="hero-console reveal-up">
+        <div class="grid grid-cols-1 lg:grid-cols-5 gap-6 items-center">
+            <div class="lg:col-span-3">
+                <div class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand mb-4">
+                    <span class="w-2 h-2 rounded-full bg-acid animate-pulse"></span>
+                    Automation command center
+                </div>
+                <h2 class="text-3xl md:text-4xl font-black tracking-tight text-gray-900">
+                    Snapchat lens uploads, running with precision.
+                </h2>
+                <p class="text-sm md:text-base text-gray-500 mt-3 max-w-2xl">
+                    Monitor your plan, API access, upload capacity, and bot readiness from one high-speed console.
+                </p>
+                <div class="pulse-line mt-6 max-w-xl"></div>
+            </div>
+            <div class="lg:col-span-2 grid grid-cols-2 gap-3">
+                <div class="rounded-2xl border border-gray-100 bg-white/5 p-4">
+                    <p class="text-xs text-gray-400 uppercase tracking-wide">Plan State</p>
+                    <p class="text-2xl font-black mt-1">{{ $subscription ? 'Live' : ($pendingSubscription ? 'Pending' : 'Idle') }}</p>
+                </div>
+                <div class="rounded-2xl border border-gray-100 bg-white/5 p-4">
+                    <p class="text-xs text-gray-400 uppercase tracking-wide">API Signal</p>
+                    <p class="text-2xl font-black mt-1">{{ $apiKey ? 'Ready' : 'Off' }}</p>
+                </div>
+                <div class="rounded-2xl border border-gray-100 bg-white/5 p-4 col-span-2">
+                    <p class="text-xs text-gray-400 uppercase tracking-wide">Total Uploads</p>
+                    <p class="text-4xl font-black mt-1 text-brand">{{ number_format($totalUploads) }}</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    @if($pendingSubscription && !$subscription)
+        <div class="card border-amber-200">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <p class="text-xs text-gray-400 uppercase tracking-wide font-bold">Package request pending</p>
+                    <h2 class="text-xl font-black text-gray-900 mt-1">{{ $pendingSubscription->package->name }}</h2>
+                    <p class="text-sm text-gray-500 mt-1">
+                        {{ number_format($pendingSubscription->package->lens_limit) }} lenses for
+                        {{ $pendingSubscription->package->duration_days }} days. Contact admin to activate this package.
+                    </p>
+                </div>
+                <span class="badge-yellow">Waiting for admin</span>
+            </div>
+        </div>
+    @endif
 
     {{-- Stats cards --}}
     <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
         {{-- Subscription status --}}
-        <div class="card">
+        <div class="card metric-card">
             <div class="flex items-center justify-between mb-3">
                 <p class="text-sm text-gray-500 font-medium">Subscription</p>
                 @if($subscription)
@@ -18,16 +65,16 @@
                 @endif
             </div>
             @if($subscription)
-                <p class="text-xl font-bold text-gray-900">{{ $subscription->package->name }}</p>
+                <p class="text-2xl font-black text-gray-900">{{ $subscription->package->name }}</p>
                 <p class="text-xs text-gray-400 mt-1">Expires {{ $subscription->expires_at->format('M d, Y') }}</p>
             @else
-                <p class="text-xl font-bold text-gray-400">No Plan</p>
-                <a href="{{ route('user.packages') }}" class="text-xs text-brand font-medium mt-1 inline-block hover:underline">Browse plans →</a>
+                <p class="text-2xl font-black text-gray-400">No Plan</p>
+                <a href="{{ route('user.packages') }}" class="text-xs text-brand font-medium mt-1 inline-block hover:underline">Request a plan →</a>
             @endif
         </div>
 
         {{-- Lenses remaining --}}
-        <div class="card">
+        <div class="card metric-card">
             <p class="text-sm text-gray-500 font-medium mb-3">Lenses This Month</p>
             @if($subscription)
                 @php
@@ -35,7 +82,7 @@
                         ? round(($subscription->lenses_used / $subscription->lens_limit) * 100)
                         : 0;
                 @endphp
-                <p class="text-xl font-bold text-gray-900">
+                <p class="text-2xl font-black text-gray-900">
                     {{ $subscription->lenses_used }}
                     <span class="text-gray-400 font-normal text-base">/ {{ $subscription->lens_limit }}</span>
                 </p>
@@ -51,9 +98,9 @@
         </div>
 
         {{-- Total uploads --}}
-        <div class="card">
+        <div class="card metric-card">
             <p class="text-sm text-gray-500 font-medium mb-3">Total Uploads (All Time)</p>
-            <p class="text-3xl font-bold text-gray-900">{{ number_format($totalUploads) }}</p>
+            <p class="text-4xl font-black text-gray-900">{{ number_format($totalUploads) }}</p>
             <a href="{{ route('user.history') }}" class="text-xs text-brand font-medium mt-1 inline-block hover:underline">View history →</a>
         </div>
     </div>
@@ -94,7 +141,7 @@
         <ol class="space-y-4">
             @php
                 $steps = [
-                    ['done' => (bool)$subscription, 'title' => 'Subscribe to a plan', 'desc' => 'Choose a monthly package that fits your needs.', 'link' => route('user.packages'), 'linkText' => 'Browse plans'],
+                    ['done' => (bool)$subscription, 'title' => 'Activate a plan', 'desc' => 'Free trials activate on signup; paid plans are activated by admin.', 'link' => route('user.packages'), 'linkText' => 'Request plan'],
                     ['done' => (bool)$apiKey,        'title' => 'Generate your API key', 'desc' => 'Get your unique key to authenticate the bot.', 'link' => route('user.api-keys'), 'linkText' => 'Get key'],
                     ['done' => false,                 'title' => 'Configure the bot', 'desc' => 'Add your API key and server URL to the .env file.', 'link' => null, 'linkText' => null],
                     ['done' => false,                 'title' => 'Run the bot', 'desc' => 'Execute node bot.js and start uploading lenses!', 'link' => null, 'linkText' => null],

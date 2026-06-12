@@ -11,7 +11,8 @@
                 <th class="pb-3 pr-4">Package</th>
                 <th class="pb-3 pr-4">Usage</th>
                 <th class="pb-3 pr-4">Expires</th>
-                <th class="pb-3">Status</th>
+                <th class="pb-3 pr-4">Status</th>
+                <th class="pb-3">Actions</th>
             </tr>
         </thead>
         <tbody class="divide-y divide-gray-50">
@@ -32,15 +33,31 @@
                             <span class="text-xs text-gray-500">{{ $sub->lenses_used }}/{{ $sub->lens_limit }}</span>
                         </div>
                     </td>
-                    <td class="py-3 pr-4 text-xs text-gray-500">{{ $sub->expires_at->format('M d, Y') }}</td>
+                    <td class="py-3 pr-4 text-xs text-gray-500">
+                        {{ $sub->status === 'pending' ? 'After activation' : $sub->expires_at->format('M d, Y') }}
+                    </td>
                     <td class="py-3">
                         <span class="@if($sub->status === 'active' && $sub->expires_at > now()) badge-green @elseif($sub->status === 'cancelled') badge-red @else badge-yellow @endif">
                             {{ ucfirst($sub->status) }}
                         </span>
                     </td>
+                    <td class="py-3">
+                        @if($sub->status === 'pending')
+                            <form method="POST" action="{{ route('admin.subscriptions.activate', $sub) }}">
+                                @csrf
+                                <button type="submit"
+                                        onclick="return confirm('Activate {{ $sub->package->name }} for {{ $sub->user->name }}?')"
+                                        class="btn-primary text-xs">
+                                    Activate
+                                </button>
+                            </form>
+                        @else
+                            <span class="text-xs text-gray-400">—</span>
+                        @endif
+                    </td>
                 </tr>
             @empty
-                <tr><td colspan="5" class="py-12 text-center text-gray-400">No subscriptions yet.</td></tr>
+                <tr><td colspan="6" class="py-12 text-center text-gray-400">No subscriptions yet.</td></tr>
             @endforelse
         </tbody>
     </table>

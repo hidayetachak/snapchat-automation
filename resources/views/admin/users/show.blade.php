@@ -29,18 +29,18 @@
 
         {{-- Grant subscription --}}
         <div class="card">
-            <h2 class="font-semibold text-gray-900 mb-4">Grant Subscription</h2>
+            <h2 class="font-semibold text-gray-900 mb-4">Activate Package</h2>
             <form method="POST" action="{{ route('admin.users.grant-sub', $user) }}" class="space-y-4">
                 @csrf
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-1.5">Package</label>
                     <select name="package_id" class="form-input">
                         @foreach(\App\Models\Package::where('is_active', true)->get() as $pkg)
-                            <option value="{{ $pkg->id }}">{{ $pkg->name }} — {{ $pkg->lens_limit }} lenses/mo</option>
+                            <option value="{{ $pkg->id }}">{{ $pkg->name }} — {{ $pkg->lens_limit }} lenses / {{ $pkg->duration_days }} days</option>
                         @endforeach
                     </select>
                 </div>
-                <button type="submit" class="btn-primary text-sm">Grant Subscription</button>
+                <button type="submit" class="btn-primary text-sm">Activate Package</button>
             </form>
         </div>
     </div>
@@ -53,7 +53,11 @@
                 <div>
                     <p class="text-sm font-medium">{{ $sub->package->name }}</p>
                     <p class="text-xs text-gray-400">
-                        {{ $sub->starts_at->format('M d, Y') }} → {{ $sub->expires_at->format('M d, Y') }}
+                        @if($sub->status === 'pending')
+                            Starts after admin activation
+                        @else
+                            {{ $sub->starts_at->format('M d, Y') }} → {{ $sub->expires_at->format('M d, Y') }}
+                        @endif
                         · {{ $sub->lenses_used }}/{{ $sub->lens_limit }} lenses used
                     </p>
                 </div>

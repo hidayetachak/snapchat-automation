@@ -11,7 +11,12 @@
             theme: {
                 extend: {
                     colors: {
-                        brand: { DEFAULT: '#6366f1', dark: '#4f46e5', light: '#818cf8' }
+                        brand: { DEFAULT: '#00d4ff', dark: '#0096ff', light: '#72f7ff' },
+                        acid: '#b8ff5c',
+                        ember: '#ffb454'
+                    },
+                    boxShadow: {
+                        glow: '0 0 34px rgba(0, 212, 255, .28)'
                     }
                 }
             }
@@ -19,28 +24,255 @@
     </script>
     <style>
         [x-cloak] { display: none !important; }
-        .card { @apply bg-white rounded-2xl shadow-sm border border-gray-100 p-6; }
-        .btn-primary { @apply bg-brand hover:bg-brand-dark text-white font-semibold py-2 px-4 rounded-xl transition-colors; }
-        .btn-secondary { @apply bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold py-2 px-4 rounded-xl transition-colors; }
-        .btn-danger { @apply bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-4 rounded-xl transition-colors; }
-        .form-input { @apply w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-brand/30 focus:border-brand outline-none transition; }
-        .badge-green { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800; }
-        .badge-red { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800; }
-        .badge-yellow { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800; }
-        .badge-gray { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600; }
+        :root {
+            --bg: #070a12;
+            --panel: rgba(12, 18, 31, .78);
+            --panel-strong: rgba(16, 25, 43, .92);
+            --line: rgba(147, 197, 253, .17);
+            --line-bright: rgba(0, 212, 255, .38);
+            --text: #eef7ff;
+            --muted: #91a4ba;
+            --brand: #00d4ff;
+            --acid: #b8ff5c;
+            --ember: #ffb454;
+            --danger: #ff5d73;
+        }
+        html { background: var(--bg); }
+        body {
+            min-height: 100%;
+            color: var(--text);
+            background:
+                linear-gradient(120deg, rgba(0, 212, 255, .13), transparent 28%),
+                linear-gradient(240deg, rgba(255, 180, 84, .11), transparent 30%),
+                var(--bg) !important;
+            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+        }
+        body::before,
+        body::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+        }
+        body::before {
+            background-image:
+                linear-gradient(rgba(114, 247, 255, .08) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(114, 247, 255, .08) 1px, transparent 1px);
+            background-size: 42px 42px;
+            mask-image: linear-gradient(to bottom, rgba(0,0,0,.9), rgba(0,0,0,.22));
+            animation: gridDrift 22s linear infinite;
+        }
+        body::after {
+            background: repeating-linear-gradient(180deg, rgba(255,255,255,.035) 0 1px, transparent 1px 5px);
+            opacity: .28;
+            mix-blend-mode: screen;
+        }
+        a { color: inherit; }
+        .app-shell { position: relative; z-index: 1; }
+        .brand-mark {
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(135deg, var(--brand), var(--acid));
+            box-shadow: 0 0 28px rgba(0, 212, 255, .28), inset 0 0 18px rgba(255,255,255,.28);
+        }
+        .brand-mark svg { color: #03111a !important; }
+        .brand-mark::after {
+            content: "";
+            position: absolute;
+            inset: -60%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,.65), transparent);
+            transform: rotate(35deg) translateX(-80%);
+            animation: sheen 4.8s ease-in-out infinite;
+        }
+        .glass-sidebar {
+            background: linear-gradient(180deg, rgba(8, 13, 24, .95), rgba(8, 12, 22, .82)) !important;
+            border-color: var(--line) !important;
+            box-shadow: 14px 0 42px rgba(0,0,0,.34);
+            backdrop-filter: blur(18px);
+        }
+        .glass-topbar {
+            background: rgba(7, 10, 18, .7) !important;
+            border-color: var(--line) !important;
+            backdrop-filter: blur(18px);
+        }
+        .card {
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(145deg, rgba(18, 28, 48, .84), rgba(9, 14, 26, .78)) !important;
+            border: 1px solid var(--line) !important;
+            border-radius: 18px !important;
+            box-shadow: 0 18px 55px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255,255,255,.08);
+            padding: 1.5rem;
+            backdrop-filter: blur(18px);
+            transform: translateY(0);
+            transition: transform .28s ease, border-color .28s ease, box-shadow .28s ease;
+        }
+        .card::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            pointer-events: none;
+            background: linear-gradient(120deg, rgba(0, 212, 255, .16), transparent 38%, rgba(184, 255, 92, .08));
+            opacity: .55;
+        }
+        .card > * { position: relative; z-index: 1; }
+        .card:hover {
+            transform: translateY(-3px);
+            border-color: var(--line-bright) !important;
+            box-shadow: 0 22px 70px rgba(0,0,0,.36), 0 0 30px rgba(0, 212, 255, .12);
+        }
+        .btn-primary,
+        .btn-secondary,
+        .btn-danger {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: .5rem;
+            border-radius: 12px;
+            padding: .68rem 1rem;
+            font-weight: 800;
+            letter-spacing: .01em;
+            transition: transform .22s ease, box-shadow .22s ease, background .22s ease, border-color .22s ease;
+        }
+        .btn-primary {
+            color: #03111a !important;
+            background: linear-gradient(135deg, var(--brand), var(--acid)) !important;
+            box-shadow: 0 12px 30px rgba(0, 212, 255, .22);
+        }
+        .btn-secondary {
+            color: var(--text) !important;
+            background: rgba(255,255,255,.07) !important;
+            border: 1px solid var(--line) !important;
+        }
+        .btn-danger {
+            color: #fff !important;
+            background: linear-gradient(135deg, #ff4d6d, #ff8a4d) !important;
+        }
+        .btn-primary:hover,
+        .btn-secondary:hover,
+        .btn-danger:hover { transform: translateY(-2px); box-shadow: 0 16px 36px rgba(0, 212, 255, .2); }
+        .form-input {
+            width: 100%;
+            border: 1px solid rgba(147,197,253,.2) !important;
+            border-radius: 12px;
+            padding: .72rem .95rem;
+            background: rgba(3, 8, 17, .58) !important;
+            color: var(--text) !important;
+            outline: none;
+            transition: border-color .22s ease, box-shadow .22s ease, background .22s ease;
+        }
+        .form-input::placeholder { color: #62748b; }
+        .form-input:focus {
+            border-color: rgba(0, 212, 255, .7) !important;
+            box-shadow: 0 0 0 4px rgba(0, 212, 255, .12);
+            background: rgba(5, 12, 24, .85) !important;
+        }
+        .badge-green,
+        .badge-red,
+        .badge-yellow,
+        .badge-gray {
+            display: inline-flex;
+            align-items: center;
+            gap: .35rem;
+            border-radius: 999px;
+            padding: .28rem .65rem;
+            font-size: .72rem;
+            line-height: 1;
+            font-weight: 800;
+            border: 1px solid transparent;
+        }
+        .badge-green { color: #d9ffb0 !important; background: rgba(99, 255, 140, .12) !important; border-color: rgba(184, 255, 92, .28); }
+        .badge-red { color: #ffd7df !important; background: rgba(255, 93, 115, .13) !important; border-color: rgba(255, 93, 115, .32); }
+        .badge-yellow { color: #ffe6b9 !important; background: rgba(255, 180, 84, .13) !important; border-color: rgba(255, 180, 84, .33); }
+        .badge-gray { color: #c8d3df !important; background: rgba(148, 163, 184, .13) !important; border-color: rgba(148, 163, 184, .24); }
+        .text-gray-900, .text-gray-800, .text-gray-700 { color: var(--text) !important; }
+        .text-gray-600, .text-gray-500 { color: var(--muted) !important; }
+        .text-gray-400 { color: #6f8298 !important; }
+        .bg-white, .bg-gray-50, .bg-gray-100 { background-color: rgba(255,255,255,.055) !important; }
+        .border-gray-100, .border-gray-200, .divide-gray-50 > :not([hidden]) ~ :not([hidden]) { border-color: var(--line) !important; }
+        .text-brand { color: var(--brand) !important; }
+        .bg-brand { background: linear-gradient(135deg, var(--brand), var(--acid)) !important; color: #03111a !important; }
+        .bg-acid { background-color: var(--acid) !important; }
+        .nav-link {
+            position: relative;
+            color: #95a7bb !important;
+            border: 1px solid transparent;
+        }
+        .nav-link:hover {
+            color: var(--text) !important;
+            background: rgba(255,255,255,.065) !important;
+            border-color: var(--line);
+        }
+        .nav-link-active {
+            color: #041018 !important;
+            background: linear-gradient(135deg, var(--brand), var(--acid)) !important;
+            box-shadow: 0 10px 26px rgba(0, 212, 255, .2);
+        }
+        .auth-stage {
+            position: relative;
+            overflow: hidden;
+            background:
+                linear-gradient(115deg, rgba(0, 212, 255, .16), transparent 34%),
+                linear-gradient(245deg, rgba(184, 255, 92, .12), transparent 36%),
+                var(--bg) !important;
+        }
+        .auth-card {
+            background: linear-gradient(145deg, rgba(18,28,48,.9), rgba(8,13,24,.86)) !important;
+            border: 1px solid var(--line) !important;
+            box-shadow: 0 24px 80px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.08);
+            backdrop-filter: blur(20px);
+        }
+        .hero-console {
+            overflow: hidden;
+            border-radius: 24px;
+            padding: 1.6rem;
+            background:
+                linear-gradient(135deg, rgba(0, 212, 255, .18), transparent 42%),
+                linear-gradient(245deg, rgba(255, 180, 84, .12), transparent 45%),
+                rgba(13, 20, 36, .84);
+            border: 1px solid var(--line-bright);
+            box-shadow: 0 22px 70px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.09);
+        }
+        .metric-card {
+            min-height: 166px;
+            animation: liftIn .58s ease both;
+        }
+        .reveal-up { animation: liftIn .65s ease both; }
+        .pulse-line {
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--brand), var(--acid), transparent);
+            animation: pulseLine 2.8s ease-in-out infinite;
+        }
+        @keyframes gridDrift { from { background-position: 0 0; } to { background-position: 42px 42px; } }
+        @keyframes sheen { 0%, 55% { transform: rotate(35deg) translateX(-90%); } 75%, 100% { transform: rotate(35deg) translateX(90%); } }
+        @keyframes liftIn {
+            from { opacity: 0; transform: translateY(14px) scale(.985); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes pulseLine {
+            0%, 100% { opacity: .35; transform: scaleX(.72); }
+            50% { opacity: 1; transform: scaleX(1); }
+        }
+        @media (max-width: 900px) {
+            .glass-sidebar { position: static !important; width: 100% !important; min-height: auto; }
+            .app-shell { flex-direction: column; }
+            .main-panel { margin-left: 0 !important; }
+        }
     </style>
     @stack('styles')
 </head>
 <body class="h-full bg-gray-50 text-gray-900">
 
 @auth
-<div class="min-h-full flex">
+<div class="min-h-full flex app-shell">
     {{-- Sidebar --}}
-    <aside class="w-64 bg-white border-r border-gray-100 flex flex-col fixed inset-y-0 z-10">
+    <aside class="w-64 bg-white border-r border-gray-100 flex flex-col fixed inset-y-0 z-10 glass-sidebar">
         {{-- Logo --}}
         <div class="h-16 flex items-center px-6 border-b border-gray-100">
             <div class="flex items-center gap-2">
-                <div class="w-8 h-8 bg-brand rounded-lg flex items-center justify-center">
+                <div class="w-8 h-8 rounded-lg flex items-center justify-center brand-mark">
                     <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                               d="M13 10V3L4 14h7v7l9-11h-7z"/>
@@ -85,9 +317,9 @@
     </aside>
 
     {{-- Main content --}}
-    <div class="flex-1 ml-64 flex flex-col min-h-screen">
+    <div class="flex-1 ml-64 flex flex-col min-h-screen main-panel">
         {{-- Top bar --}}
-        <header class="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-8 sticky top-0 z-10">
+        <header class="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-8 sticky top-0 z-10 glass-topbar">
             <h1 class="text-lg font-semibold text-gray-800">@yield('page-title', 'Dashboard')</h1>
             <div class="flex items-center gap-3">
                 @if(!auth()->user()->is_admin)
@@ -147,5 +379,11 @@
 @endauth
 
 @stack('scripts')
+<script>
+    document.querySelectorAll('.card').forEach((card, index) => {
+        card.style.animationDelay = `${Math.min(index * 70, 420)}ms`;
+        card.classList.add('reveal-up');
+    });
+</script>
 </body>
 </html>

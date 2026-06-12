@@ -86,6 +86,31 @@ class AdminController extends Controller
         return back()->with('success', "Subscription granted: {$package->name}");
     }
 
+    public function activateSubscription(Subscription $subscription)
+    {
+        if ($subscription->status !== 'pending') {
+            return back()->with('error', 'Only pending package requests can be activated.');
+        }
+
+        $subscription->load(['user', 'package']);
+
+        $subscription->user->subscriptions()
+            ->where('status', 'active')
+            ->where('id', '!=', $subscription->id)
+            ->update(['status' => 'cancelled']);
+
+        $subscription->update([
+            'status'            => 'active',
+            'starts_at'         => now(),
+            'expires_at'        => now()->addDays($subscription->package->duration_days),
+            'lens_limit'        => $subscription->package->lens_limit,
+            'lenses_used'       => 0,
+            'payment_reference' => 'ADMIN-ACTIVATED-' . strtoupper(uniqid()),
+        ]);
+
+        return back()->with('success', "{$subscription->package->name} activated for {$subscription->user->name}.");
+    }
+
     // ── Packages ──────────────────────────────────────────────────────────
 
     public function packages()
@@ -127,7 +152,7 @@ class AdminController extends Controller
 
     public function editPackage(Package $package)
     {
-        return view('admin.packages.edit', compact('package'));
+        return view('admin.packages.create', compact('package'));
     }
 
     public function updatePackage(Request $request, Package $package)

@@ -17,6 +17,17 @@
         </div>
     @endif
 
+    @if($pendingSubscription)
+        <div class="card mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <p class="text-sm text-gray-500">Pending Request</p>
+                <p class="font-semibold text-gray-900 mt-0.5">{{ $pendingSubscription->package->name }}</p>
+                <p class="text-xs text-gray-400 mt-1">Contact admin to activate this package.</p>
+            </div>
+            <span class="badge-yellow text-sm">Waiting for admin</span>
+        </div>
+    @endif
+
     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
         @forelse($packages as $package)
             @php $isCurrent = $subscription?->package_id === $package->id; @endphp
@@ -37,7 +48,7 @@
 
                 <div class="mt-3 mb-4">
                     <span class="text-3xl font-bold text-gray-900">${{ number_format($package->price, 2) }}</span>
-                    <span class="text-gray-400 text-sm">/month</span>
+                    <span class="text-gray-400 text-sm">/ {{ $package->duration_days }} days</span>
                 </div>
 
                 <p class="text-sm text-gray-500 mb-4">{{ $package->description }}</p>
@@ -47,7 +58,7 @@
                         <svg class="w-4 h-4 text-green-500 shrink-0" fill="currentColor" viewBox="0 0 20 20">
                             <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
                         </svg>
-                        <strong>{{ number_format($package->lens_limit) }}</strong> lens uploads/month
+                        <strong>{{ number_format($package->lens_limit) }}</strong> lens uploads for {{ $package->duration_days }} days
                     </li>
                     <li class="flex items-center gap-2 text-sm text-gray-700">
                         <svg class="w-4 h-4 text-green-500 shrink-0" fill="currentColor" viewBox="0 0 20 20">
@@ -69,10 +80,10 @@
                     <form method="POST" action="{{ route('user.subscribe', $package) }}">
                         @csrf
                         <button type="submit"
-                                onclick="return confirm('Subscribe to {{ $package->name }} for ${{ $package->price }}/month?')"
+                                onclick="return confirm('This will send a request to admin for {{ $package->name }}. Your package will not activate until admin approves it.')"
                                 class="w-full py-3 rounded-xl font-semibold text-white text-sm transition"
                                 style="background-color: {{ $package->color }};">
-                            Subscribe Now
+                            Request Activation
                         </button>
                     </form>
                 @else

@@ -115,7 +115,7 @@ class BotController extends Controller
             return response()->json([
                 'success'         => false,
                 'code'            => 'LIMIT_REACHED',
-                'message'         => 'Monthly lens limit reached. Please renew or upgrade your subscription.',
+                'message'         => 'Package lens limit reached. Please contact admin to renew or upgrade your subscription.',
                 'lenses_used'     => $subscription->lenses_used,
                 'lens_limit'      => $subscription->lens_limit,
                 'lenses_remaining'=> 0,
@@ -143,7 +143,7 @@ class BotController extends Controller
         // Warning when getting low
         $warning = null;
         if ($remaining <= 10 && $remaining > 0) {
-            $warning = "⚠️  Only {$remaining} lenses remaining this month!";
+            $warning = "Only {$remaining} lenses remaining in your current package.";
         }
 
         return response()->json([
@@ -180,8 +180,8 @@ class BotController extends Controller
             'wait_minutes'    => $apiKey->wait_minutes,   
             'code'            => $canUpload ? 'OK' : 'LIMIT_REACHED',
             'message'         => $canUpload
-                ? "You have {$remaining} lenses remaining this month."
-                : 'Monthly limit reached. Renew at ' . config('app.url') . '/packages',
+                ? "You have {$remaining} lenses remaining in your current package."
+                : 'Package limit reached. Request renewal at ' . config('app.url') . '/packages',
         ]);
     }
 }
