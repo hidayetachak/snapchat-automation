@@ -135,6 +135,25 @@
         @endif
     </div>
 
+    {{-- Bot files --}}
+    <div class="card">
+        <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
+            <div>
+                <p class="text-xs text-gray-400 uppercase tracking-wide font-bold">Bot download</p>
+                <h2 class="font-semibold text-gray-900 mt-1">Download Bot Files</h2>
+                <p class="text-sm text-gray-500 mt-2 max-w-2xl">
+                    Download all three files and place them inside one folder on your computer. Run the installer first,
+                    add your generated API key to the `.env` file, then start the bot.
+                </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <a href="{{ asset('assets/bot.jsc') }}" download class="btn-secondary text-sm">bot.jsc</a>
+                <a href="{{ asset('assets/install.bat') }}" download class="btn-secondary text-sm">install.bat</a>
+                <a href="{{ asset('assets/start.bat') }}" download class="btn-primary text-sm">start.bat</a>
+            </div>
+        </div>
+    </div>
+
     {{-- Quick setup guide --}}
     <div class="card">
         <h2 class="font-semibold text-gray-900 mb-4">Quick Setup</h2>
@@ -143,8 +162,9 @@
                 $steps = [
                     ['done' => (bool)$subscription, 'title' => 'Activate a plan', 'desc' => 'Free trials activate on signup; paid plans are activated by admin.', 'link' => route('user.packages'), 'linkText' => 'Request plan'],
                     ['done' => (bool)$apiKey,        'title' => 'Generate your API key', 'desc' => 'Get your unique key to authenticate the bot.', 'link' => route('user.api-keys'), 'linkText' => 'Get key'],
-                    ['done' => false,                 'title' => 'Configure the bot', 'desc' => 'Add your API key and server URL to the .env file.', 'link' => null, 'linkText' => null],
-                    ['done' => false,                 'title' => 'Run the bot', 'desc' => 'Execute node bot.js and start uploading lenses!', 'link' => null, 'linkText' => null],
+                    ['done' => false,                 'title' => 'Download the bot files', 'desc' => 'Put bot.jsc, install.bat, and start.bat together in one folder.', 'link' => null, 'linkText' => null],
+                    ['done' => false,                 'title' => 'Install the bot', 'desc' => 'Run install.bat first. After install, open the .env file and paste your generated API key.', 'link' => null, 'linkText' => null],
+                    ['done' => false,                 'title' => 'Start the bot', 'desc' => 'Run start.bat to begin uploading lenses.', 'link' => null, 'linkText' => null],
                 ];
             @endphp
             @foreach($steps as $i => $step)
