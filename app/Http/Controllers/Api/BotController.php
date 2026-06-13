@@ -16,10 +16,17 @@ class BotController extends Controller
 
     /**
      * How long a bundle session token is valid for.
-     * The client must complete a full cycle and call check-limit/lens-uploaded
-     * within this window using the same token.
+     *
+     * IMPORTANT: a single bot cycle's publish flow (preview waits + retries +
+     * toggle retries + success polling) can take 10-15+ minutes in the worst
+     * case. The token is issued at the START of a cycle (via ensureFreshSession),
+     * so it must comfortably outlive the longest realistic single cycle —
+     * otherwise notifyLensUploaded() at the end of a slow cycle would arrive
+     * with an expired token. Set generously; this is a soft anti-replay
+     * measure, not a tight security boundary (see validateSessionToken,
+     * which never blocks lens/uploaded on expiry — only logs it).
      */
-    const SESSION_TTL_SECONDS = 900; // 15 minutes
+    const SESSION_TTL_SECONDS = 3600; // 1 hour
 
     /**
      * Known-good client build hashes. The compiled bot.jsc computes a hash of
@@ -158,9 +165,13 @@ class BotController extends Controller
         [$apiKey, $subscription, $errorResponse] = $this->resolveApiKey($request);
         if ($errorResponse) return $errorResponse;
 
-        // Validate the session token if provided — ties this call to a bundle fetch.
-        $sessionError = $this->validateSessionToken($request, $apiKey);
-        if ($sessionError) return $sessionError;
+        // Session token is informational here, NOT a gate. A real, completed
+        // lens upload must always be recorded — rejecting it because a
+        // long-running cycle outlasted the token would silently drop a
+        // legitimate upload (and the user's lens quota would never decrement
+        // even though the lens is live on Snapchat). We log anomalies for
+        // visibility/abuse-detection but do not block on them.
+        $this->logSessionTokenAnomaly($request, $apiKey);
 
         $user = $apiKey->user;
 
@@ -254,8 +265,59 @@ class BotController extends Controller
     }
 
     /**
+     * Non-blocking check: logs if the session token is missing, malformed,
+     * or expired, without rejecting the request. Useful for spotting clients
+     * that never send a token (old/cracked builds) or unusually long cycles,
+     * without risking dropped lens-upload records.
+     */
+    private function logSessionTokenAnomaly(Request $request, ApiKey $apiKey): void
+    {
+        $token = $request->header('X-Bot-Session');
+
+        if (!$token) {
+            // Not necessarily suspicious on its own (older clients won't send
+            // this), but useful to track adoption.
+            return;
+        }
+
+        $decoded = base64_decode($token, true);
+        $parts = $decoded === false ? [] : explode('|', $decoded);
+
+        if (count($parts) !== 4) {
+            \Log::info('Bot session token malformed', ['api_key_id' => $apiKey->id]);
+            return;
+        }
+
+        [$keyId, $expires, $nonce, $signature] = $parts;
+        $payload = $keyId . '|' . $expires . '|' . $nonce;
+        $expectedSig = hash_hmac('sha256', $payload, config('app.key'));
+
+        if (!hash_equals($expectedSig, $signature)) {
+            \Log::warning('Bot session token signature mismatch', ['api_key_id' => $apiKey->id, 'ip' => $request->ip()]);
+            return;
+        }
+
+        if ((int) $keyId !== $apiKey->id) {
+            \Log::warning('Bot session token belongs to a different API key', ['api_key_id' => $apiKey->id, 'token_key_id' => $keyId]);
+            return;
+        }
+
+        if ((int) $expires < now()->timestamp) {
+            $overBy = now()->timestamp - (int) $expires;
+            \Log::info('Bot session token expired before lens/uploaded (cycle ran long)', [
+                'api_key_id' => $apiKey->id,
+                'expired_seconds_ago' => $overBy,
+            ]);
+        }
+    }
+
+    /**
      * Validate a session token from X-Bot-Session header against the given API key.
      * Returns an error JsonResponse, or null if valid (or if not yet enforced).
+     *
+     * Currently unused by lens/uploaded (see logSessionTokenAnomaly above) to
+     * avoid dropping legitimate uploads on long cycles. Kept available for
+     * any future endpoint where a hard session boundary genuinely makes sense.
      */
     private function validateSessionToken(Request $request, ApiKey $apiKey): ?JsonResponse
     {
