@@ -43,10 +43,10 @@
                 </button>
             </form>
 
-            <p class="text-center text-sm text-gray-500 mt-6">
+            <!-- <p class="text-center text-sm text-gray-500 mt-6">
                 Don't have an account?
                 <a href="{{ route('register') }}" class="text-brand font-medium hover:underline">Sign up</a>
-            </p>
+            </p> -->
         </div>
     </div>
 </div>
