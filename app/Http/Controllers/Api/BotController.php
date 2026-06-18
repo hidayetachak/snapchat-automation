@@ -420,7 +420,7 @@ class BotController extends Controller
             'snippets' => $this->buildSnippets($rng),
 
             'flow' => [
-                'lens_link_selector' => 'main a[href*="/chat?checkpoint="]',
+                'lens_link_selector' => 'main a[href*="/chat"], main a[href*="/lens/"], a[href*="checkpoint"]',
 
                 'option_wait' => [
                     'max_attempts'    => 10,
@@ -647,19 +647,32 @@ JS;
 })({{TEXT}})
 JS;
 
-        $findOptionButtons = <<<JS
+      $findOptionButtons = <<<JS
 (function(){
   {$pad()}
+  var PROMPTS = ["want to add", "add something", "choose an option", "select an option", "pick a style", "add a lens", "get started", "customize", "try it"];
   var allElements = Array.from(document.querySelectorAll("*"));
   var {$names['cont']} = null;
   for (var i=0;i<allElements.length;i++) {
     var {$names['el']}=allElements[i];
-    if ({$names['el']}.children.length===0 && {$names['el']}.innerText && {$names['el']}.innerText.toLowerCase().includes("want to add something")) {
-      {$names['cont']} = {$names['el']}.parentElement && {$names['el']}.parentElement.parentElement ? {$names['el']}.parentElement.parentElement : ({$names['el']}.parentElement || {$names['el']});
-      break;
+    if ({$names['el']}.children.length===0 && {$names['el']}.innerText) {
+      var low = {$names['el']}.innerText.toLowerCase();
+      if (PROMPTS.some(function(p){ return low.includes(p); })) {
+        {$names['cont']} = {$names['el']}.parentElement && {$names['el']}.parentElement.parentElement ? {$names['el']}.parentElement.parentElement : ({$names['el']}.parentElement || {$names['el']});
+        break;
+      }
     }
   }
-  if (!{$names['cont']}) return { found: false, buttons: [] };
+  if (!{$names['cont']}) {
+    var allBtns = Array.from(document.querySelectorAll("button")).filter(function(b){
+      var r = b.getBoundingClientRect();
+      return !b.disabled && r.width > 60 && r.height > 30 && r.top > 100;
+    });
+    if (allBtns.length > 0 && allBtns.length < 10) {
+      return { found: true, buttons: allBtns.map(function(b){ return {text:b.innerText.trim(),disabled:b.disabled,ariaDisabled:b.getAttribute("aria-disabled"),classes:b.className}; }) };
+    }
+    return { found: false, buttons: [] };
+  }
   var {$names['btns']}=Array.from({$names['cont']}.querySelectorAll("button"));
   if ({$names['btns']}.length===0) {$names['btns']}=Array.from(({$names['cont']}.parentElement && {$names['cont']}.parentElement.querySelectorAll("button")) || []);
   return { found: true, buttons: {$names['btns']}.map(function(b){return {text:b.innerText.trim(),disabled:b.disabled,ariaDisabled:b.getAttribute("aria-disabled"),classes:b.className};}) };
@@ -768,7 +781,7 @@ JS;
             'page_text_lower'                       => 'document.body.innerText.toLowerCase()',
             'click_button_containing_any'          => $clickButtonContainingAny,
             'click_link_or_button_containing_any'  => $clickLinkOrButtonContainingAny,
-            'find_lens_links_count'                => 'document.querySelectorAll(\'main a[href*="/chat?checkpoint="]\').length',
+            'find_lens_links_count' => 'document.querySelectorAll(\'main a[href*="/chat"], main a[href*="/lens/"]\').length',
             'success_text_check'                    => $successTextCheck,
             'error_text_check'                       => $errorTextCheck,
         ];
