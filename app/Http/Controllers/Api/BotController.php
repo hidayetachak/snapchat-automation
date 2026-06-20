@@ -427,7 +427,11 @@ class BotController extends Controller
                     'interval_ms'     => 3000,
                     'initial_wait_ms' => 5000,
                 ],
-
+                'lens_load_wait' => [
+                    'max_attempts'    => 15,    // up to 15 × 2 s = 30 s total
+                    'interval_ms'     => 4000,
+                    'min_links'       => 1,     // how many lens links = "loaded"
+                ],
                 'activity_check' => [
                     'timeout_ms' => 8000,
                     'poll_ms'    => 1000,
