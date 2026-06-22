@@ -415,6 +415,9 @@ class BotController extends Controller
                 'https://easylens.snapchat.com/',
                 'https://easylens.snapchat.com/topic/top_reacted',
                 'https://easylens.snapchat.com/topic/video',
+                'https://easylens.snapchat.com/topic/friends',
+                'https://easylens.snapchat.com/topic/editors_pick',
+                
             ], $rng),
 
             'snippets' => $this->buildSnippets($rng),
