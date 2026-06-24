@@ -394,7 +394,7 @@ class BotController extends Controller
                 // The button text is "Publish". We target it by CSS selector
                 // first (most reliable) then fall back to text search.
                 'publish_button_selector' => 'div.Oo.g0 div.w0 button, div.w0 button, main button',
-                'publish_button_text'     => 'publish',
+                'publish_button_text'     => 'Publish',
 
                 'publish_button_wait' => [
                     'max_attempts'         => 24,
