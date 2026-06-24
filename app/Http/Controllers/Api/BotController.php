@@ -423,7 +423,7 @@ class BotController extends Controller
                     ['label' => 'Spotlight',                'max_attempts' => 4],
                 ],
 
-                'publish_terms'    => ['publish', 'submit'],
+                'publish_terms'    => ['publish', 'submit','Publish'],
                 'home_back_terms'  => ['home', 'back'],
 
                 'publish_attempts'         => 3,
