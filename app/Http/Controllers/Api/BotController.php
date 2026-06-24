@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 class BotController extends Controller
 {
-    const BUNDLE_VERSION = '3.0.0';
+    const BUNDLE_VERSION = '3.0.1';
 
     /**
      * How long a bundle session token is valid for.
@@ -94,9 +94,6 @@ class BotController extends Controller
 
     /**
      * Verify the client integrity hash header. Returns an error response or null.
-     * Soft-fails (logs only) if no hashes are configured yet, so you can roll
-     * this out without breaking existing users — set ALLOWED_CLIENT_HASHES
-     * once you've computed the hash of your shipped build.
      */
     private function verifyClientHash(Request $request, ApiKey $apiKey): ?JsonResponse
     {
@@ -104,7 +101,6 @@ class BotController extends Controller
         $provided = $request->header('X-Client-Hash');
 
         if (empty($allowed)) {
-            // Not enforced yet — allow through.
             return null;
         }
 
@@ -120,7 +116,7 @@ class BotController extends Controller
                 'success' => false,
                 'code'    => 'CLIENT_OUTDATED_OR_UNRECOGNIZED',
                 'message' => 'This client build is not recognized. Please download the latest version.',
-            ], 426); // 426 Upgrade Required
+            ], 426);
         }
 
         return null;
@@ -165,12 +161,6 @@ class BotController extends Controller
         [$apiKey, $subscription, $errorResponse] = $this->resolveApiKey($request);
         if ($errorResponse) return $errorResponse;
 
-        // Session token is informational here, NOT a gate. A real, completed
-        // lens upload must always be recorded — rejecting it because a
-        // long-running cycle outlasted the token would silently drop a
-        // legitimate upload (and the user's lens quota would never decrement
-        // even though the lens is live on Snapchat). We log anomalies for
-        // visibility/abuse-detection but do not block on them.
         $this->logSessionTokenAnomaly($request, $apiKey);
 
         $user = $apiKey->user;
@@ -244,13 +234,6 @@ class BotController extends Controller
 
     // ── Session token helpers ────────────────────────────────────────────
 
-    /**
-     * Create a signed, time-limited session token tying together:
-     *  - the API key id (so it can't be used by a different key)
-     *  - an expiry timestamp
-     *  - a per-session random nonce (used to seed snippet randomization,
-     *    so each session's bundle JSON looks different from every other)
-     */
     private function issueSessionToken(ApiKey $apiKey): array
     {
         $expires = now()->addSeconds(self::SESSION_TTL_SECONDS)->timestamp;
@@ -264,19 +247,11 @@ class BotController extends Controller
         return ['token' => $token, 'nonce' => $nonce, 'expires_at' => $expires];
     }
 
-    /**
-     * Non-blocking check: logs if the session token is missing, malformed,
-     * or expired, without rejecting the request. Useful for spotting clients
-     * that never send a token (old/cracked builds) or unusually long cycles,
-     * without risking dropped lens-upload records.
-     */
     private function logSessionTokenAnomaly(Request $request, ApiKey $apiKey): void
     {
         $token = $request->header('X-Bot-Session');
 
         if (!$token) {
-            // Not necessarily suspicious on its own (older clients won't send
-            // this), but useful to track adoption.
             return;
         }
 
@@ -311,20 +286,11 @@ class BotController extends Controller
         }
     }
 
-    /**
-     * Validate a session token from X-Bot-Session header against the given API key.
-     * Returns an error JsonResponse, or null if valid (or if not yet enforced).
-     *
-     * Currently unused by lens/uploaded (see logSessionTokenAnomaly above) to
-     * avoid dropping legitimate uploads on long cycles. Kept available for
-     * any future endpoint where a hard session boundary genuinely makes sense.
-     */
     private function validateSessionToken(Request $request, ApiKey $apiKey): ?JsonResponse
     {
         $token = $request->header('X-Bot-Session');
 
         if (!$token) {
-            // Soft mode: not enforced until clients are updated to send it.
             return null;
         }
 
@@ -360,22 +326,6 @@ class BotController extends Controller
 
     // ── GET /api/bot/bundle ────────────────────────────────────────────────
 
-    /**
-     * Returns the automation "program" plus a short-lived session token.
-     *
-     * Security properties:
-     *  - Requires a valid, active subscription (resolveApiKey).
-     *  - Optionally requires a recognized client build hash (X-Client-Hash),
-     *    rejecting raw scripted access with 426 once ALLOWED_CLIENT_HASHES is set.
-     *  - Returns a signed session token (X-Bot-Session equivalent in the
-     *    response body) valid for SESSION_TTL_SECONDS. Subsequent
-     *    check-limit / lens/uploaded calls should echo this token back via
-     *    the X-Bot-Session header; tokens are bound to this API key and expire.
-     *  - Snippet source is lightly randomized per-request (variable names,
-     *    whitespace, inert padding) seeded by the session nonce, so two
-     *    dumps never match byte-for-byte — defeats trivial diffing/sharing
-     *    of a single captured response as a "static" leak.
-     */
     public function bundle(Request $request): JsonResponse
     {
         [$apiKey, $subscription, $errorResponse] = $this->resolveApiKey($request);
@@ -384,7 +334,6 @@ class BotController extends Controller
         $hashError = $this->verifyClientHash($request, $apiKey);
         if ($hashError) return $hashError;
 
-        // Rate-limit bundle fetches per key — a real client fetches once per run.
         $rateKey = 'bot-bundle:' . $apiKey->id;
         $fetchCount = Cache::get($rateKey, 0);
         if ($fetchCount > 20) {
@@ -415,28 +364,37 @@ class BotController extends Controller
                 'https://easylens.snapchat.com/topic/top_reacted',
                 'https://easylens.snapchat.com/topic/friends',
                 'https://easylens.snapchat.com/topic/editors_pick',
-                
             ], $rng),
 
             'snippets' => $this->buildSnippets($rng),
 
             'flow' => [
-                'lens_link_selector' => 'main a[href*="/chat"], main a[href*="/lens/"], a[href*="checkpoint"]',
+                // ── Selectors ──────────────────────────────────────────────
+                'lens_link_selector' => 'main a[href*="/chat"], main a[href*="/lens/"], a[href*="checkpoint"], a[href*="/chat/"]',
 
+                // ── Waits ──────────────────────────────────────────────────
                 'option_wait' => [
                     'max_attempts'    => 10,
                     'interval_ms'     => 3000,
                     'initial_wait_ms' => 5000,
                 ],
                 'lens_load_wait' => [
-                    'max_attempts'    => 15,    // up to 15 × 2 s = 30 s total
-                    'interval_ms'     => 4000,
-                    'min_links'       => 1,     // how many lens links = "loaded"
+                    'max_attempts' => 15,
+                    'interval_ms'  => 4000,
+                    'min_links'    => 1,
                 ],
                 'activity_check' => [
                     'timeout_ms' => 8000,
                     'poll_ms'    => 1000,
                 ],
+
+                // ── Publish button ─────────────────────────────────────────
+                // Snapchat new publish page:
+                //   body > main > div > div > div.Oo.g0 > div.w0 > div > button
+                // The button text is "Publish". We target it by CSS selector
+                // first (most reliable) then fall back to text search.
+                'publish_button_selector' => 'div.Oo.g0 div.w0 button, div.w0 button, main button',
+                'publish_button_text'     => 'publish',
 
                 'publish_button_wait' => [
                     'max_attempts'         => 24,
@@ -450,14 +408,23 @@ class BotController extends Controller
                     'min_elapsed_check_s' => 30,
                 ],
 
+                // ── Toggles (updated for new Snapchat publish UI) ──────────
+                //
+                // Old UI: text labels "Lens+ Payouts", "Story", "Spotlight"
+                // New UI:
+                //   - Lens+ Payouts → <input type="checkbox" aria-label="Enroll in Lens+ Payouts">
+                //   - Story         → visible text "My Story"
+                //   - Spotlight     → visible text "Spotlight" (same but inside sharing section)
+                //
+                // findLabelEl() now checks aria-label first, then innerText.
                 'toggles' => [
-                    ['label' => 'Lens+ Payouts', 'max_attempts' => 6, 'fallback_label' => 'Lens Creator Rewards'],
-                    ['label' => 'Story',          'max_attempts' => 4],
-                    ['label' => 'Spotlight',      'max_attempts' => 4],
+                    ['label' => 'Enroll in Lens+ Payouts', 'max_attempts' => 6, 'fallback_label' => 'Lens+ Payouts'],
+                    ['label' => 'My Story',                 'max_attempts' => 4, 'fallback_label' => 'Story'],
+                    ['label' => 'Spotlight',                'max_attempts' => 4],
                 ],
 
-                'publish_terms'   => ['publish', 'submit'],
-                'home_back_terms'=> ['home', 'back'],
+                'publish_terms'    => ['publish', 'submit'],
+                'home_back_terms'  => ['home', 'back'],
 
                 'publish_attempts'         => 3,
                 'no_preview_retry_max'     => 3,
@@ -478,10 +445,6 @@ class BotController extends Controller
         ]);
     }
 
-    /**
-     * Deterministically shuffle an array using the seeded RNG so the order
-     * also varies per session without affecting correctness.
-     */
     private function shuffled(array $items, SeededRng $rng): array
     {
         for ($i = count($items) - 1; $i > 0; $i--) {
@@ -491,11 +454,6 @@ class BotController extends Controller
         return $items;
     }
 
-    /**
-     * Build the evaluate() snippet source strings, with per-session variable
-     * name randomization and inert padding to defeat byte-for-byte diffing
-     * of leaked bundle dumps.
-     */
     private function buildSnippets(SeededRng $rng): array
     {
         $names = [
@@ -513,6 +471,7 @@ class BotController extends Controller
             return $rng->padding();
         };
 
+        // ── dismiss_modals ────────────────────────────────────────────────
         $dismissModals = <<<JS
 (function() {
   {$pad()}
@@ -562,6 +521,10 @@ class BotController extends Controller
 })()
 JS;
 
+        // ── toggle_helpers ────────────────────────────────────────────────
+        // FIXED: findLabelEl now checks aria-label attribute FIRST so it can
+        // locate checkboxes like <input aria-label="Enroll in Lens+ Payouts">
+        // that have no visible text node. Falls back to innerText search.
         $toggleHelpers = <<<JS
 {$pad()}
 function getToggle(root){
@@ -574,29 +537,42 @@ function getToggle(root){
     ||root.querySelector("[class*='switch']");
 }
 function isToggleOn({$names['el']}){
-  if({$names['el']}.tagName==="INPUT"&&{$names['el']}.type==="checkbox")return {$names['el']}.checked;
+  if({$names['el']}.tagName==="INPUT"&&{$names['el']}.type==="checkbox") return {$names['el']}.checked;
   var ac={$names['el']}.getAttribute("aria-checked");
-  if(ac==="true")return true;if(ac==="false")return false;
+  if(ac==="true") return true; if(ac==="false") return false;
   var dc={$names['el']}.getAttribute("data-checked");
-  if(dc==="true"||dc==="1")return true;if(dc==="false"||dc==="0")return false;
+  if(dc==="true"||dc==="1") return true; if(dc==="false"||dc==="0") return false;
   var ds=({$names['el']}.getAttribute("data-state")||"").toLowerCase();
-  if(["checked","on","active","enabled","selected"].indexOf(ds)!==-1)return true;
-  if(["unchecked","off","inactive","disabled"].indexOf(ds)!==-1)return false;
+  if(["checked","on","active","enabled","selected"].indexOf(ds)!==-1) return true;
+  if(["unchecked","off","inactive","disabled"].indexOf(ds)!==-1) return false;
   var cls=({$names['el']}.className||"").toLowerCase();
-  if(new RegExp("(active|checked|enabled|selected)").test(cls)&&!new RegExp("(disabled|unchecked)").test(cls))return true;
+  if(new RegExp("(active|checked|enabled|selected)").test(cls)&&!new RegExp("(disabled|unchecked)").test(cls)) return true;
   var bg=window.getComputedStyle({$names['el']}).backgroundColor;
   if(bg&&bg!=="rgba(0, 0, 0, 0)"&&bg!=="transparent"){
     var rgb=bg.match(new RegExp("\\\\d+","g"));
     if(rgb){var r=+rgb[0],g=+rgb[1],b=+rgb[2];
-      if(!(Math.abs(r-g)<20&&Math.abs(g-b)<20)&&!(r>220&&g>220&&b>220))return true;}
+      if(!(Math.abs(r-g)<20&&Math.abs(g-b)<20)&&!(r>220&&g>220&&b>220)) return true;}
   }
   return false;
 }
 function findLabelEl({$names['lab']}){
-  var all=Array.from(document.querySelectorAll("*"));
+  var lower = {$names['lab']}.toLowerCase();
+  // 1. aria-label exact / contains match (covers new Snapchat checkbox UI)
+  var all = Array.from(document.querySelectorAll("[aria-label]"));
   for(var i=0;i<all.length;i++){
-    if(all[i].children.length===0&&all[i].innerText&&all[i].innerText.trim().toLowerCase().includes({$names['lab']}.toLowerCase())){
-      return all[i];
+    if((all[i].getAttribute("aria-label")||"").toLowerCase().includes(lower)) return all[i];
+  }
+  // 2. placeholder / title attribute match
+  var byTitle = Array.from(document.querySelectorAll("[title], [placeholder]"));
+  for(var i=0;i<byTitle.length;i++){
+    var attr = (byTitle[i].getAttribute("title")||byTitle[i].getAttribute("placeholder")||"").toLowerCase();
+    if(attr.includes(lower)) return byTitle[i];
+  }
+  // 3. Visible text leaf node (original behaviour)
+  var nodes = Array.from(document.querySelectorAll("*"));
+  for(var i=0;i<nodes.length;i++){
+    if(nodes[i].children.length===0&&nodes[i].innerText&&nodes[i].innerText.trim().toLowerCase().includes(lower)){
+      return nodes[i];
     }
   }
   return null;
@@ -604,35 +580,73 @@ function findLabelEl({$names['lab']}){
 {$pad()}
 JS;
 
+        // ── toggle_check ──────────────────────────────────────────────────
+        // FIXED: when findLabelEl returns the input/toggle element itself
+        // (aria-label hit), read its state directly instead of walking up
+        // the DOM looking for a separate toggle child.
         $toggleCheck = <<<JS
 (function(){
   __TOGGLE_HELPERS__
   var {$names['lab']} = {{LABEL}};
   var {$names['el']} = findLabelEl({$names['lab']});
   if(!{$names['el']}) return { found:false, isOn:false };
+  // If the found element IS the toggle itself (aria-label on the input)
+  var tagName = {$names['el']}.tagName;
+  var role = ({$names['el']}.getAttribute("role")||"").toLowerCase();
+  if(tagName==="INPUT"||role==="checkbox"||role==="switch"||role==="radio"){
+    return { found:true, isOn:isToggleOn({$names['el']}), direct:true };
+  }
+  // Otherwise walk up the DOM to find a toggle child
   var {$names['tog']}=null, {$names['cont']}={$names['el']};
-  for(var j=0;j<8;j++){ {$names['cont']}={$names['cont']}.parentElement; if(!{$names['cont']}) break; {$names['tog']}=getToggle({$names['cont']}); if({$names['tog']}) break; }
+  for(var j=0;j<8;j++){
+    {$names['cont']}={$names['cont']}.parentElement;
+    if(!{$names['cont']}) break;
+    {$names['tog']}=getToggle({$names['cont']});
+    if({$names['tog']}) break;
+  }
   if(!{$names['tog']}) return { found:true, isOn:false, reason:"no toggle" };
   return { found:true, isOn:isToggleOn({$names['tog']}), ariaChecked:{$names['tog']}.getAttribute("aria-checked"), dataState:{$names['tog']}.getAttribute("data-state"), classes:{$names['tog']}.className };
 })()
 JS;
 
+        // ── toggle_click ──────────────────────────────────────────────────
+        // FIXED: same direct-element path as toggle_check. Also clicks the
+        // wrapping <label> when present (more reliable than clicking input).
         $toggleClick = <<<JS
 (function(){
   __TOGGLE_HELPERS__
   var {$names['lab']} = {{LABEL}};
   var {$names['el']} = findLabelEl({$names['lab']});
-  if(!{$names['el']}) return;
+  if(!{$names['el']}) return false;
+  var tagName = {$names['el']}.tagName;
+  var role = ({$names['el']}.getAttribute("role")||"").toLowerCase();
+  if(tagName==="INPUT"||role==="checkbox"||role==="switch"||role==="radio"){
+    // Prefer clicking the wrapping <label> so React/Vue state updates fire
+    var par = {$names['el']}.parentElement;
+    if(par&&par.tagName==="LABEL"){ par.click(); }
+    else { {$names['el']}.click(); }
+    {$names['el']}.dispatchEvent(new Event("change",{bubbles:true}));
+    return true;
+  }
+  // Walk up to find a toggle child and click it
   var {$names['cont']}={$names['el']};
   for(var j=0;j<8;j++){
-    {$names['cont']}={$names['cont']}.parentElement; if(!{$names['cont']}) break;
+    {$names['cont']}={$names['cont']}.parentElement;
+    if(!{$names['cont']}) break;
     var {$names['tog']}=getToggle({$names['cont']});
-    if({$names['tog']}){ {$names['tog']}.click(); {$names['tog']}.dispatchEvent(new Event("change",{bubbles:true})); return; }
+    if({$names['tog']}){
+      {$names['tog']}.click();
+      {$names['tog']}.dispatchEvent(new Event("change",{bubbles:true}));
+      return true;
+    }
   }
+  // Last resort: click the label text's parent
   if({$names['el']}.parentElement) {$names['el']}.parentElement.click();
+  return false;
 })()
 JS;
 
+        // ── page_state ────────────────────────────────────────────────────
         $pageState = <<<JS
 ({
   "url": location.href,
@@ -644,6 +658,7 @@ JS;
 })
 JS;
 
+        // ── click_button_exact_text ───────────────────────────────────────
         $clickButtonExact = <<<JS
 (function({$names['txt']}){
   var {$names['btns']}=Array.from(document.querySelectorAll("button"));
@@ -652,7 +667,8 @@ JS;
 })({{TEXT}})
 JS;
 
-      $findOptionButtons = <<<JS
+        // ── find_option_buttons ───────────────────────────────────────────
+        $findOptionButtons = <<<JS
 (function(){
   {$pad()}
   var PROMPTS = ["want to add", "add something", "choose an option", "select an option", "pick a style", "add a lens", "get started", "customize", "try it"];
@@ -684,6 +700,7 @@ JS;
 })()
 JS;
 
+        // ── handle_no_preview_popup ───────────────────────────────────────
         $handleNoPreviewPopup = <<<JS
 (function(){
   var bodyText = document.body.innerText.toLowerCase();
@@ -705,6 +722,7 @@ JS;
 })()
 JS;
 
+        // ── preview_status ────────────────────────────────────────────────
         $previewStatus = <<<JS
 (function(){
   {$pad()}
@@ -719,6 +737,7 @@ JS;
 })()
 JS;
 
+        // ── generation_state ──────────────────────────────────────────────
         $generationState = <<<JS
 (function(){
   var text=document.body.innerText.toLowerCase();
@@ -729,6 +748,54 @@ JS;
 })()
 JS;
 
+        // ── click_publish_button ──────────────────────────────────────────
+        // NEW SNIPPET: targets the exact DOM path Snapchat uses for the
+        // Publish button on the new publish page:
+        //   div.Oo.g0 > div.w0 > div > button  (text: "Publish")
+        // Falls back progressively to broader selectors, then text search.
+        $clickPublishButton = <<<JS
+(function(){
+  {$pad()}
+  // 1. Exact structural selector from new Snapchat publish page
+  var selectors = [
+    "div.Oo.g0 div.w0 button",
+    "div.w0 button",
+    "main button"
+  ];
+  for(var si=0;si<selectors.length;si++){
+    var candidates = Array.from(document.querySelectorAll(selectors[si]));
+    for(var i=0;i<candidates.length;i++){
+      var b = candidates[i];
+      var txt = (b.innerText||b.textContent||"").trim().toLowerCase();
+      var disabled = b.disabled || b.getAttribute("aria-disabled")==="true";
+      var style = window.getComputedStyle(b);
+      var rect = b.getBoundingClientRect();
+      if(!disabled && style.display!=="none" && style.visibility!=="hidden" && rect.width>0 && rect.height>0 && txt.includes("publish")){
+        b.click();
+        return true;
+      }
+    }
+  }
+  // 2. Fallback: any visible non-disabled button containing "publish" or "submit"
+  var terms = ["publish","submit"];
+  var allBtns = Array.from(document.querySelectorAll("button"));
+  for(var i=0;i<allBtns.length;i++){
+    var b = allBtns[i];
+    var txt = (b.innerText||b.textContent||"").trim().toLowerCase();
+    var disabled = b.disabled || b.getAttribute("aria-disabled")==="true";
+    var style = window.getComputedStyle(b);
+    var rect = b.getBoundingClientRect();
+    if(!disabled && style.display!=="none" && style.visibility!=="hidden" && rect.width>0 && rect.height>0){
+      for(var j=0;j<terms.length;j++){
+        if(txt.includes(terms[j])){ b.click(); return true; }
+      }
+    }
+  }
+  return false;
+})()
+JS;
+
+        // ── click_button_containing_any ───────────────────────────────────
         $clickButtonContainingAny = <<<JS
 (function(terms){
   var {$names['btns']}=Array.from(document.querySelectorAll("button"));
@@ -743,6 +810,7 @@ JS;
 })({{TERMS}})
 JS;
 
+        // ── click_link_or_button_containing_any ───────────────────────────
         $clickLinkOrButtonContainingAny = <<<JS
 (function(terms){
   var els=Array.from(document.querySelectorAll("button, a"));
@@ -756,6 +824,7 @@ JS;
 })({{TERMS}})
 JS;
 
+        // ── success_text_check ────────────────────────────────────────────
         $successTextCheck = <<<JS
 (function(){
   var t = document.body.innerText.toLowerCase();
@@ -765,6 +834,7 @@ JS;
 })()
 JS;
 
+        // ── error_text_check ──────────────────────────────────────────────
         $errorTextCheck = <<<JS
 (function(){
   var t = document.body.innerText.toLowerCase();
@@ -773,30 +843,29 @@ JS;
 JS;
 
         return [
-            'dismiss_modals'                       => $dismissModals,
-            'toggle_helpers'                       => $toggleHelpers,
-            'toggle_check'                          => $toggleCheck,
-            'toggle_click'                          => $toggleClick,
-            'page_state'                            => $pageState,
-            'click_button_exact_text'              => $clickButtonExact,
-            'find_option_buttons'                  => $findOptionButtons,
-            'handle_no_preview_popup'              => $handleNoPreviewPopup,
-            'preview_status'                        => $previewStatus,
-            'generation_state'                      => $generationState,
-            'page_text_lower'                       => 'document.body.innerText.toLowerCase()',
-            'click_button_containing_any'          => $clickButtonContainingAny,
-            'click_link_or_button_containing_any'  => $clickLinkOrButtonContainingAny,
-            'find_lens_links_count' => 'document.querySelectorAll(\'main a[href*="/chat"], main a[href*="/lens/"]\').length',
-            'success_text_check'                    => $successTextCheck,
-            'error_text_check'                       => $errorTextCheck,
+            'dismiss_modals'                      => $dismissModals,
+            'toggle_helpers'                      => $toggleHelpers,
+            'toggle_check'                        => $toggleCheck,
+            'toggle_click'                        => $toggleClick,
+            'page_state'                          => $pageState,
+            'click_button_exact_text'             => $clickButtonExact,
+            'find_option_buttons'                 => $findOptionButtons,
+            'handle_no_preview_popup'             => $handleNoPreviewPopup,
+            'preview_status'                      => $previewStatus,
+            'generation_state'                    => $generationState,
+            'page_text_lower'                     => 'document.body.innerText.toLowerCase()',
+            'click_publish_button'                => $clickPublishButton,   // NEW dedicated snippet
+            'click_button_containing_any'         => $clickButtonContainingAny,
+            'click_link_or_button_containing_any' => $clickLinkOrButtonContainingAny,
+            'find_lens_links_count'               => 'document.querySelectorAll(\'main a[href*="/chat"], main a[href*="/lens/"]\').length',
+            'success_text_check'                  => $successTextCheck,
+            'error_text_check'                    => $errorTextCheck,
         ];
     }
 }
 
 /**
- * Small deterministic PRNG (xorshift32) seeded from a string, used to vary
- * snippet identifiers/order/padding per session without needing crypto-grade
- * randomness — just enough that repeated fetches don't produce identical bytes.
+ * Small deterministic PRNG (xorshift32) seeded from a string.
  */
 class SeededRng
 {
@@ -824,7 +893,6 @@ class SeededRng
         return $min + ($this->next() % ($max - $min + 1));
     }
 
-    /** Generate a short randomized but valid JS identifier. */
     public function ident(): string
     {
         $letters = 'abcdefghijklmnopqrstuvwxyz';
@@ -836,8 +904,6 @@ class SeededRng
         return $out;
     }
 
-    /** Generate an inert "padding" statement — a no-op var declaration with a
-     *  varying name/value, used to shift byte offsets between sessions. */
     public function padding(): string
     {
         $name = $this->ident();
