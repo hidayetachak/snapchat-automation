@@ -12,31 +12,13 @@ use Illuminate\Support\Str;
 
 class BotController extends Controller
 {
-    const BUNDLE_VERSION = '3.0.1';
+    const BUNDLE_VERSION = '3.0.2';
 
     /**
      * How long a bundle session token is valid for.
-     *
-     * IMPORTANT: a single bot cycle's publish flow (preview waits + retries +
-     * toggle retries + success polling) can take 10-15+ minutes in the worst
-     * case. The token is issued at the START of a cycle (via ensureFreshSession),
-     * so it must comfortably outlive the longest realistic single cycle —
-     * otherwise notifyLensUploaded() at the end of a slow cycle would arrive
-     * with an expired token. Set generously; this is a soft anti-replay
-     * measure, not a tight security boundary (see validateSessionToken,
-     * which never blocks lens/uploaded on expiry — only logs it).
      */
     const SESSION_TTL_SECONDS = 3600; // 1 hour
 
-    /**
-     * Known-good client build hashes. The compiled bot.jsc computes a hash of
-     * its own bytecode at startup and sends it as X-Client-Hash. Only requests
-     * presenting a recognized hash receive a bundle.
-     *
-     * Generate these with: node tools/hash-client.js bot.jsc
-     * Add a new entry every time you ship a new build; remove old ones to
-     * force-upgrade all users (e.g. after a leak).
-     */
     private function allowedClientHashes(): array
     {
         return array_filter(array_map('trim', explode(',', (string) config('snapbot.allowed_client_hashes', ''))));
@@ -92,9 +74,6 @@ class BotController extends Controller
         return [$apiKey, $subscription, null];
     }
 
-    /**
-     * Verify the client integrity hash header. Returns an error response or null.
-     */
     private function verifyClientHash(Request $request, ApiKey $apiKey): ?JsonResponse
     {
         $allowed = $this->allowedClientHashes();
@@ -146,7 +125,7 @@ class BotController extends Controller
                 'expires_at'       => $subscription->expires_at->toIso8601String(),
                 'lens_limit'       => $subscription->lens_limit,
                 'lenses_used'      => $subscription->lenses_used,
-                'lenses_remaining'=> $subscription->lensesRemaining(),
+                'lenses_remaining' => $subscription->lensesRemaining(),
                 'days_remaining'   => now()->diffInDays($subscription->expires_at, false),
                 'wait_minutes'     => $apiKey->wait_minutes,
             ],
@@ -167,13 +146,13 @@ class BotController extends Controller
 
         if (!$subscription->hasLensesLeft()) {
             return response()->json([
-                'success'         => false,
-                'code'            => 'LIMIT_REACHED',
-                'message'         => 'Package lens limit reached. Please contact admin to renew or upgrade your subscription.',
-                'lenses_used'     => $subscription->lenses_used,
-                'lens_limit'      => $subscription->lens_limit,
-                'lenses_remaining'=> 0,
-                'subscribe_url'   => config('app.url') . '/packages',
+                'success'          => false,
+                'code'             => 'LIMIT_REACHED',
+                'message'          => 'Package lens limit reached. Please contact admin to renew or upgrade your subscription.',
+                'lenses_used'      => $subscription->lenses_used,
+                'lens_limit'       => $subscription->lens_limit,
+                'lenses_remaining' => 0,
+                'subscribe_url'    => config('app.url') . '/packages',
             ], 429);
         }
 
@@ -182,7 +161,7 @@ class BotController extends Controller
 
         LensUpload::create([
             'user_id'         => $user->id,
-            'subscription_id'=> $subscription->id,
+            'subscription_id' => $subscription->id,
             'lens_name'       => $request->input('lens_name'),
             'lens_url'        => $request->input('lens_url'),
             'category'        => $request->input('category'),
@@ -198,12 +177,12 @@ class BotController extends Controller
         }
 
         return response()->json([
-            'success'         => true,
-            'message'         => 'Lens upload recorded.',
-            'lenses_used'     => $subscription->lenses_used,
-            'lens_limit'      => $subscription->lens_limit,
-            'lenses_remaining'=> $remaining,
-            'warning'         => $warning,
+            'success'          => true,
+            'message'          => 'Lens upload recorded.',
+            'lenses_used'      => $subscription->lenses_used,
+            'lens_limit'       => $subscription->lens_limit,
+            'lenses_remaining' => $remaining,
+            'warning'          => $warning,
         ]);
     }
 
@@ -218,15 +197,15 @@ class BotController extends Controller
         $canUpload = $subscription->hasLensesLeft();
 
         return response()->json([
-            'success'         => true,
-            'can_upload'      => $canUpload,
-            'lenses_remaining'=> $remaining,
-            'lens_limit'      => $subscription->lens_limit,
-            'lenses_used'     => $subscription->lenses_used,
-            'expires_at'      => $subscription->expires_at->toIso8601String(),
-            'wait_minutes'    => $apiKey->wait_minutes,
-            'code'            => $canUpload ? 'OK' : 'LIMIT_REACHED',
-            'message'         => $canUpload
+            'success'          => true,
+            'can_upload'       => $canUpload,
+            'lenses_remaining' => $remaining,
+            'lens_limit'       => $subscription->lens_limit,
+            'lenses_used'      => $subscription->lenses_used,
+            'expires_at'       => $subscription->expires_at->toIso8601String(),
+            'wait_minutes'     => $apiKey->wait_minutes,
+            'code'             => $canUpload ? 'OK' : 'LIMIT_REACHED',
+            'message'          => $canUpload
                 ? "You have {$remaining} lenses remaining in your current package."
                 : 'Package limit reached. Request renewal at ' . config('app.url') . '/packages',
         ]);
@@ -280,7 +259,7 @@ class BotController extends Controller
         if ((int) $expires < now()->timestamp) {
             $overBy = now()->timestamp - (int) $expires;
             \Log::info('Bot session token expired before lens/uploaded (cycle ran long)', [
-                'api_key_id' => $apiKey->id,
+                'api_key_id'          => $apiKey->id,
                 'expired_seconds_ago' => $overBy,
             ]);
         }
@@ -389,15 +368,8 @@ class BotController extends Controller
                 ],
 
                 // ── Publish button ─────────────────────────────────────────
-                // Snapchat new publish page:
-                //   body > main > div > div > div.Oo.g0 > div.w0 > div > button
-                // The button text is "Publish". We target it by CSS selector
-                // first (most reliable) then fall back to text search.
-                'publish_button_selector' => 'div.Oo.g0 div.w0 button, div.w0 button, main button',
-                'publish_button_text'     => 'Publish',
-
                 'publish_button_wait' => [
-                    'max_attempts'         => 24,
+                    'max_attempts'         => 36,   // increased from 24
                     'interval_ms'          => 5000,
                     'button_text_contains' => 'publish',
                 ],
@@ -408,23 +380,15 @@ class BotController extends Controller
                     'min_elapsed_check_s' => 30,
                 ],
 
-                // ── Toggles (updated for new Snapchat publish UI) ──────────
-                //
-                // Old UI: text labels "Lens+ Payouts", "Story", "Spotlight"
-                // New UI:
-                //   - Lens+ Payouts → <input type="checkbox" aria-label="Enroll in Lens+ Payouts">
-                //   - Story         → visible text "My Story"
-                //   - Spotlight     → visible text "Spotlight" (same but inside sharing section)
-                //
-                // findLabelEl() now checks aria-label first, then innerText.
+                // ── Toggles ────────────────────────────────────────────────
                 'toggles' => [
                     ['label' => 'Enroll in Lens+ Payouts', 'max_attempts' => 6, 'fallback_label' => 'Lens+ Payouts'],
                     ['label' => 'My Story',                 'max_attempts' => 4, 'fallback_label' => 'Story'],
                     ['label' => 'Spotlight',                'max_attempts' => 4],
                 ],
 
-                'publish_terms'    => ['publish', 'submit','Publish'],
-                'home_back_terms'  => ['home', 'back'],
+                'publish_terms'   => ['Publish', 'publish', 'submit', 'Submit'],
+                'home_back_terms' => ['home', 'back'],
 
                 'publish_attempts'         => 3,
                 'no_preview_retry_max'     => 3,
@@ -432,7 +396,7 @@ class BotController extends Controller
                 'success_poll_interval_ms' => 2500,
 
                 'post_click_wait_ms'     => 8000,
-                'pre_publish_wait_ms'    => 6000,
+                'pre_publish_wait_ms'    => 8000,  // increased from 6000
                 'post_publish_settle_ms' => 2000,
                 'new_page_timeout_ms'    => 8000,
                 'cycle_fail_wait_ms'     => 10000,
@@ -472,10 +436,11 @@ class BotController extends Controller
         };
 
         // ── dismiss_modals ────────────────────────────────────────────────
+        // Added enroll/enable/activate/turn on to catch payout enrollment popups
         $dismissModals = <<<JS
 (function() {
   {$pad()}
-  var DISMISS_LABELS = ["ok","okay","got it","continue","dismiss","close","accept","agree","confirm","done","next","allow","i understand","understood","skip"];
+  var DISMISS_LABELS = ["ok","okay","got it","continue","dismiss","close","accept","agree","confirm","done","next","allow","i understand","understood","skip","enroll","enable","activate","turn on","got it"];
   var CLOSE_ICON_PATTERNS = [new RegExp("^[xX]\$"), new RegExp("^close\$","i"), new RegExp("^dismiss\$","i")];
   var overlaySelectors = ["[role='dialog']","[role='alertdialog']","[aria-modal='true']",".modal","[class*='modal']","[class*='dialog']","[class*='overlay']","[class*='popup']","[class*='alert']"];
   function isCloseIcon({$names['el']}) {
@@ -522,9 +487,6 @@ class BotController extends Controller
 JS;
 
         // ── toggle_helpers ────────────────────────────────────────────────
-        // FIXED: findLabelEl now checks aria-label attribute FIRST so it can
-        // locate checkboxes like <input aria-label="Enroll in Lens+ Payouts">
-        // that have no visible text node. Falls back to innerText search.
         $toggleHelpers = <<<JS
 {$pad()}
 function getToggle(root){
@@ -581,22 +543,17 @@ function findLabelEl({$names['lab']}){
 JS;
 
         // ── toggle_check ──────────────────────────────────────────────────
-        // FIXED: when findLabelEl returns the input/toggle element itself
-        // (aria-label hit), read its state directly instead of walking up
-        // the DOM looking for a separate toggle child.
         $toggleCheck = <<<JS
 (function(){
   __TOGGLE_HELPERS__
   var {$names['lab']} = {{LABEL}};
   var {$names['el']} = findLabelEl({$names['lab']});
   if(!{$names['el']}) return { found:false, isOn:false };
-  // If the found element IS the toggle itself (aria-label on the input)
   var tagName = {$names['el']}.tagName;
   var role = ({$names['el']}.getAttribute("role")||"").toLowerCase();
   if(tagName==="INPUT"||role==="checkbox"||role==="switch"||role==="radio"){
     return { found:true, isOn:isToggleOn({$names['el']}), direct:true };
   }
-  // Otherwise walk up the DOM to find a toggle child
   var {$names['tog']}=null, {$names['cont']}={$names['el']};
   for(var j=0;j<8;j++){
     {$names['cont']}={$names['cont']}.parentElement;
@@ -610,8 +567,6 @@ JS;
 JS;
 
         // ── toggle_click ──────────────────────────────────────────────────
-        // FIXED: same direct-element path as toggle_check. Also clicks the
-        // wrapping <label> when present (more reliable than clicking input).
         $toggleClick = <<<JS
 (function(){
   __TOGGLE_HELPERS__
@@ -621,14 +576,12 @@ JS;
   var tagName = {$names['el']}.tagName;
   var role = ({$names['el']}.getAttribute("role")||"").toLowerCase();
   if(tagName==="INPUT"||role==="checkbox"||role==="switch"||role==="radio"){
-    // Prefer clicking the wrapping <label> so React/Vue state updates fire
     var par = {$names['el']}.parentElement;
     if(par&&par.tagName==="LABEL"){ par.click(); }
     else { {$names['el']}.click(); }
     {$names['el']}.dispatchEvent(new Event("change",{bubbles:true}));
     return true;
   }
-  // Walk up to find a toggle child and click it
   var {$names['cont']}={$names['el']};
   for(var j=0;j<8;j++){
     {$names['cont']}={$names['cont']}.parentElement;
@@ -640,7 +593,6 @@ JS;
       return true;
     }
   }
-  // Last resort: click the label text's parent
   if({$names['el']}.parentElement) {$names['el']}.parentElement.click();
   return false;
 })()
@@ -748,44 +700,88 @@ JS;
 })()
 JS;
 
-        // ── click_publish_button ──────────────────────────────────────────
-        // NEW SNIPPET: targets the exact DOM path Snapchat uses for the
-        // Publish button on the new publish page:
-        //   div.Oo.g0 > div.w0 > div > button  (text: "Publish")
-        // Falls back progressively to broader selectors, then text search.
-        $clickPublishButton = <<<JS
+        // ── find_publish_button ───────────────────────────────────────────
+        // FIX: Reads raw text nodes only (ignoring SVG child content) so that
+        // buttons containing <svg> icons don't produce empty/garbled text.
+        // Snapchat's Publish button has class "W xb k0 vb" when enabled and
+        // "W xb disabled k0 vb" + disabled attribute when not ready.
+        // This snippet is used by the publish_button_wait loop in bot.js
+        // via page.evaluate to correctly detect the enabled Publish button.
+        $findPublishButton = <<<JS
 (function(){
   {$pad()}
-  // 1. Exact structural selector from new Snapchat publish page
-  var selectors = [
-    "div.Oo.g0 div.w0 button",
-    "div.w0 button",
-    "main button"
-  ];
-  for(var si=0;si<selectors.length;si++){
-    var candidates = Array.from(document.querySelectorAll(selectors[si]));
-    for(var i=0;i<candidates.length;i++){
-      var b = candidates[i];
-      var txt = (b.innerText||b.textContent||"").trim().toLowerCase();
-      var disabled = b.disabled || b.getAttribute("aria-disabled")==="true";
-      var style = window.getComputedStyle(b);
-      var rect = b.getBoundingClientRect();
-      if(!disabled && style.display!=="none" && style.visibility!=="hidden" && rect.width>0 && rect.height>0 && txt.includes("publish")){
-        b.click();
-        return true;
-      }
-    }
-  }
-  // 2. Fallback: any visible non-disabled button containing "publish" or "submit"
-  var terms = ["publish","submit"];
   var allBtns = Array.from(document.querySelectorAll("button"));
   for(var i=0;i<allBtns.length;i++){
     var b = allBtns[i];
-    var txt = (b.innerText||b.textContent||"").trim().toLowerCase();
-    var disabled = b.disabled || b.getAttribute("aria-disabled")==="true";
+    // Read only direct text nodes — ignores SVG <path> text content
+    var txt = "";
+    var nodes = b.childNodes;
+    for(var j=0;j<nodes.length;j++){
+      if(nodes[j].nodeType===3) txt += nodes[j].textContent; // Node.TEXT_NODE = 3
+    }
+    txt = txt.trim().toLowerCase();
+    // Fallback: full textContent if no direct text nodes found
+    if(!txt) txt = (b.textContent||"").replace(/[\s\n]+/g," ").trim().toLowerCase();
+    // Check disabled via attribute, aria, AND class (Snapchat uses all three)
+    var isDisabled = b.disabled
+      || b.getAttribute("aria-disabled")==="true"
+      || b.classList.contains("disabled");
     var style = window.getComputedStyle(b);
     var rect = b.getBoundingClientRect();
-    if(!disabled && style.display!=="none" && style.visibility!=="hidden" && rect.width>0 && rect.height>0){
+    var visible = style.display!=="none" && style.visibility!=="hidden" && rect.width>0 && rect.height>0;
+    if(visible && !isDisabled && txt.includes("publish")){
+      return true;
+    }
+  }
+  return false;
+})()
+JS;
+
+        // ── click_publish_button ──────────────────────────────────────────
+        // FIX: Same SVG-aware text extraction + class-based disabled check.
+        // Removed fragile structural selectors (div.Oo.g0, div.w0, main)
+        // that were not matching the publish page DOM. Now uses two passes:
+        // Pass 1 — exact text "Publish", Pass 2 — contains "publish"/"submit".
+        $clickPublishButton = <<<JS
+(function(){
+  {$pad()}
+  function getButtonText(b){
+    // Read only direct text nodes to skip SVG children
+    var txt = "";
+    var nodes = b.childNodes;
+    for(var j=0;j<nodes.length;j++){
+      if(nodes[j].nodeType===3) txt += nodes[j].textContent;
+    }
+    txt = txt.trim();
+    // Fallback to full textContent if no direct text nodes
+    if(!txt) txt = (b.textContent||"").replace(/[\s\n]+/g," ").trim();
+    return txt;
+  }
+  function isDisabled(b){
+    return b.disabled
+      || b.getAttribute("aria-disabled")==="true"
+      || b.classList.contains("disabled");
+  }
+  function isVisible(b){
+    var style = window.getComputedStyle(b);
+    var rect = b.getBoundingClientRect();
+    return style.display!=="none" && style.visibility!=="hidden" && rect.width>0 && rect.height>0;
+  }
+  var allBtns = Array.from(document.querySelectorAll("button"));
+  // Pass 1: exact text match "Publish"
+  for(var i=0;i<allBtns.length;i++){
+    var b = allBtns[i];
+    if(!isDisabled(b) && isVisible(b) && getButtonText(b)==="Publish"){
+      b.click();
+      return true;
+    }
+  }
+  // Pass 2: contains "publish" or "submit" (case-insensitive)
+  var terms = ["publish","submit"];
+  for(var i=0;i<allBtns.length;i++){
+    var b = allBtns[i];
+    var txt = getButtonText(b).toLowerCase();
+    if(!isDisabled(b) && isVisible(b)){
       for(var j=0;j<terms.length;j++){
         if(txt.includes(terms[j])){ b.click(); return true; }
       }
@@ -801,7 +797,7 @@ JS;
   var {$names['btns']}=Array.from(document.querySelectorAll("button"));
   for(var i=0;i<{$names['btns']}.length;i++){
     var t=({$names['btns']}[i].innerText||"").toLowerCase();
-    var disabled={$names['btns']}[i].disabled;
+    var disabled={$names['btns']}[i].disabled||{$names['btns']}[i].classList.contains("disabled");
     for(var j=0;j<terms.length;j++){
       if(t.includes(terms[j]) && !disabled){ {$names['btns']}[i].click(); return true; }
     }
@@ -854,7 +850,8 @@ JS;
             'preview_status'                      => $previewStatus,
             'generation_state'                    => $generationState,
             'page_text_lower'                     => 'document.body.innerText.toLowerCase()',
-            'click_publish_button'                => $clickPublishButton,   // NEW dedicated snippet
+            'find_publish_button'                 => $findPublishButton,    // NEW: SVG-aware enabled check
+            'click_publish_button'                => $clickPublishButton,   // FIXED: SVG-aware + class disabled check
             'click_button_containing_any'         => $clickButtonContainingAny,
             'click_link_or_button_containing_any' => $clickLinkOrButtonContainingAny,
             'find_lens_links_count'               => 'document.querySelectorAll(\'main a[href*="/chat"], main a[href*="/lens/"]\').length',
