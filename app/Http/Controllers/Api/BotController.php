@@ -14,7 +14,7 @@ class BotController extends Controller
 {
     const BUNDLE_VERSION = '4.0.0';
 
-    const SESSION_TTL_SECONDS = 3600;
+    const SESSION_TTL_SECONDS = 3600000;
 
     private function allowedClientHashes(): array
     {
